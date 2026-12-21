@@ -1354,6 +1354,7 @@ function lineUp(old){
 function resumeMatch(old){
   photo=null;
   for(let [m,x,y] of old)drop(m,x,y);
+  growGarden();
   serve()
 }
 
@@ -1608,6 +1609,11 @@ const juicePrint=layer(196,146,1.6,()=>{
   oval(34,-9,10,4,'#fff8b5',null,0,-.24);dot(-19,9,3.1,'#fee0ab');end()
 });
 function juiceAt(x,y,r){
+  for(let p of garden){
+    if(p.wet||time<p.land||hypot(p.x-x,(p.y-y)*1.8)>r+13)continue;
+    p.wet=true;p.since=time;
+    flash('spark',p.x,p.y,5,18)
+  }
   let old=c;c=juiceLayer.getContext('2d');
   if(++spots%24===0){
     // 何度も同じ所に落ちた時も白線が透けて見えるようにする。
@@ -1655,6 +1661,78 @@ function droplets(){
     if(r>4)dot(-r*2.59,0,r*.32,'#fff4b7');
     end()
   }
+}
+
+// 大粒だけは芝に食い込んで残る。同じ打球の果汁は少し遅れてそこへ届く。
+const plots=[[70,583],[1295,412],[148,723],[1231,642],[76,976],[1290,971]],garden=[];
+let lastSow=-1;
+function sow(x,y,floorY,split){
+  if(garden.length===plots.length||lastSow===rounds&&!split)return;
+  lastSow=rounds;
+  let i=garden.length,[tx,ty]=plots[i],z=max(12,floorY-y),v=268;
+  let life=(v+sqrt(v*v+2160*z))/1080;
+  garden.push({i,x:tx,y:ty,fromX:x,fromY:floorY,z,v,born:time,land:time+life,
+    wet:false,growth:0,since:time,shake:-10,cracked:false});
+  drops.push({x,y,tx,ty,h:135*(life+.31)**2,r:14,life:life+.31,t:0,mark:true})
+}
+
+function growGarden(){
+  for(let p of garden){
+    if(!p.wet||p.growth===3)continue;
+    p.growth++;p.since=time;
+    sound(402+p.growth*96,711+p.growth*163,.17,.067,'sine',.045*p.i)
+  }
+}
+
+function stem(points,w=9,growth=1){
+  if(growth<=0)return;
+  at();
+  if(growth<1)c.setLineDash([growth*360,1200]);
+  line('#125c34',w,...points);line('#70be32',w*.62,...points);
+  line('#c5ec50',w*.19,...points);end()
+}
+
+function leaf(x,y,a,k){
+  if(k<=0)return;
+  at(x,y,a,k);
+  path([0,0,'q',1,-18,18,-18,15,-11,'q',26,-19,34,-13,30,-7,45,0,
+    31,7,35,13,'q',25,18,15,11,18,18,'q',1,16,0,0],
+    lin(5,-17,20,18,'#d9f750','#6fd533','#23833c'),'#126336',2.6);
+  line('#e8ff90',2.1,1,0,36,0);
+  for(let j of [-1,1])line('#d9f568',1.5,9,0,15,10*j,11,0,26,9*j);
+  end()
+}
+function blossom(x,y,k){
+  if(k<=0)return;
+  at(x,y,0,k);
+  for(let i=0;i<5;i++){
+    c.rotate(T/5);oval(0,-8,5.7,9,'#fff874','#c58820',1.6)
+  }
+  dot(0,0,6,gold,'#e67d16',1.5);dot(-2,-2,2,milk);end()
+}
+
+// つるの手前の半周だけを脚に重ね、裏を通って次の段からまた顔を出す。
+function climbingVine(p,g){
+  let chair=p.i===0,x=chair?168:1176,y=chair?561:394,k=chair?1:.94;
+  at(x,y,0,k*seatFit,k*seatY);
+  let u=(p.x-x)/(k*seatFit),v=(p.y-y)/(k*seatY);
+  if(chair){
+    stem([u,v,'q',u+23,-13,-53,1,'q',-24,0,-43,-14],10,cl(g*3));
+    for(let i=0;i<4;i++){
+      let x=-50+i*3,y=-12-i*22,t=cl(g*7-2-i);
+      stem([x-6,y,'b',x-29,y-20,x+34,y-6,x+6,y-22],10,t);
+      leaf(x-11,y-11,-2.75+i*.08,.68*t)
+    }
+    stem([-40,-100,'q',-21,-120,-9,-97,'q',9,-75,25,-99,'q',36,-113,47,-95],9,cl(g*6-5));
+    leaf(12,-89,.67,.71*cl(g*6-5));blossom(42,-98,cl(g*6-5))
+  }else{
+    stem([u,v,'q',98,43,78,3,'q',67,-14,86,-26,'b',108,-38,55,-45,80,-64,
+      'q',69,-81,41,-57,'q',20,-29,5,-61,'q',-13,-87,-35,-61,
+      'q',-61,-31,-84,-61,'q',-109,-84,-109,-40],10,g);
+    for(let i=0;i<4;i++)leaf(80-54*i,-56,i%2?-2.1:-1.1,.76*cl(g*6-2-i));
+    blossom(20,-49,.92*cl(g*6-3));blossom(-109,-43,cl(g*6-5))
+  }
+  end()
 }
 
 // 静止中の物体と、上限を超えて背景に焼き込んだ物体を分ける。
@@ -1808,6 +1886,7 @@ function drawGear(group){
 }
 function scatter(m,n){
   let y=cl(base(ball.d),325,982);
+  if(m==='seed')sow(ball.x,ballY(),y,n>=10);
   for(let i=0;i<n;i++){
     let a=i*T/n,r=ball.r*(m==='slice'? .94:n>8?1.59:1.05);
     throwItem(m,ball.x+r*fit*cos(a),y,max(y-ballY()-r*unit*sin(a),12),i,n)
