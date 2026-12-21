@@ -251,11 +251,42 @@ function look(x,y,i,img,k=1,glasses=0){
   }
   end()
 }
+// 柄を握った位置を支点に、棚にある道具と同じ絵を起こす。
+function grip(m,skin,s,ax,ay,x,y,a,k){
+  bar(ax,ay,x,y,9,...skin);
+  at(x,y,a);
+  if(k>0){
+    let {img,size}=icon(m),h=m==='pan'?119:131;
+    line(m==='pan'?dark:red,3.6,0,0,0,-h*k*.4);
+    at(0,-h*k,0,k);put(img,-size/2,19-size/2,size,size);end()
+  }
+  clay(0,0,5.7,5.1,...skin);clay(-s*3,-2.6,2.8,2.5,...skin);end()
+}
+function audienceTool(j,n){
+  let row=floor(n/12),col=n%12,odd=(row+col)%2;
+  // 最初の山に近い右端から、前列、次いで後列へと手が伸びる。
+  let {first,all}=pickups,start=odd&&col>=8?first:all;
+  if(!start)return;
+  let delay=(11-col)*.065+(2-row)*.085,t=time-start.t-delay;
+  if(t<0)return;
+  let reach=ease(t/.14),lift=ease((t-.12)/.32);
+  let high=all?ease((time-all.t-delay-.29)/.41):0;
+  // 千鳥の座席の隙間に道具の面を出し、顔と同じ向きに少しだけずらす。
+  let m=odd?first.m:all.m,s=row===2?-1:1;
+  let low=min(32,33.5/seatFit)-4.3,up=row?7.5/seatFit+16:23;
+  let x=s*mix(15,mix(low,up,high),reach)+11*yaw*reach;
+  let y=29+4*reach-(15+(row?37:33)*high-2*nod)*lift;
+  let a=s*mix(1.14,row?mix(.18,-.73,high):.18,ease((t-.07)/.21));
+  let k=ease((t-.1)/.2)*(m==='pan'? .2:.18)*(row?1:1+.25*high);
+  grip(m,skins[floor(j.i/8)%4],s,15*s,27,x,y,a,k)
+}
 function audience(){
-  for(let j of fans){
+  for(let n=0;n<fans.length;n++){
+    let j=fans[n];
     at(j.x,j.y,0,seatFit,1);
     at(2.7*yaw,26+nod,-yaw*.08);
     oval(0,-5,12,5,j.col);oval(0,-7,8,3.7,milk);end();
+    if(pickups.first)audienceTool(j,n);
     look(0,-2+(j.i%3-1)*1.6,j.i,j.img,j.k,j.g);end()
   }
 }
@@ -427,13 +458,21 @@ function bench(){
 }
 
 function umpire(){
+  let {first,all}=pickups;
+  let lift=all?ease((time-all.t-1.14)/.48):0,open=1-2*lift;
   at(168,561,0,seatFit,seatY);
   shade(0,0,95,17,.44);
   for(let i of [-1,1]){
     bar(i*35,-113,i*52,3,11,white,'#90c5ca',blue);
     bar(i*30,-110,i*42,-9,9,milk,'#a4ced1',blue)
   }
-  bar(-40,-220,-40,-106,8,cream,gold,'#985431');
+  bar(-40,-220+75*max(0,-open),-40,-106,8,cream,gold,'#985431');
+  // 客席の最後の列が掲げる頃、同じ支柱の上で傘が裏返って道具になる。
+  if(open<0){
+    let {img,size}=icon(all.m);
+    at(-40,-141,0,-open*1.15,1.15);c.rotate(.12);
+    put(img,-size/2,19-110-size/2,size,size);end()
+  }
   box(-48,-165,86,69,lin(0,-165,0,-98,'#f45735','#c24035'),16);
   for(let k=0;k<4;k++)bar(-44+k*3,-17-k*22,44-k*3,-17-k*22,8,white,'#a1cfd0',blue);
   box(-53,-111,106,15,lin(0,-110,0,-96,'#fdcf63',gold,'#cb732b'),7);box(-43,-86,98,9,gold,4);
@@ -442,18 +481,22 @@ function umpire(){
     bar(41*i,-139,31*i,-139,12,'#ffecaa',gold,'#b8723a')
   }
   if(!photo){
-    at(4+3*yaw,-110,.065-.094*nod,1.52);official();end()
+    let t=first?time-first.t-.51:-1;
+    at(4+3*yaw,-110,.065-.094*nod,1.52);official(false,t,lift);end()
   }
-  at(-18,-218);
-  for(let i=0;i<7;i++){
-    let x=-99+i*28;
-    path([x,0,'q',(x-16)*.68,-43,0,-44,'q',(x+42)*.67,-42,x+29,0,
-    x+29,5,'q',x+15,22,x,5,x,0],i%2?lin(0,-41,0,12,'#fffada','#ffe9bc','#e2a868'):lin(0,-44,0,11,'#ff9984',red,'#c7353d'))
+  if(open>0){
+    at(-40+22*open,-218,0,open,1);
+    for(let i=0;i<7;i++){
+      let x=-99+i*28;
+      path([x,0,'q',(x-16)*.68,-43,0,-44,'q',(x+42)*.67,-42,x+29,0,
+      x+29,5,'q',x+15,22,x,5,x,0],i%2?lin(0,-41,0,12,'#fffada','#ffe9bc','#e2a868'):lin(0,-44,0,11,'#ff9984',red,'#c7353d'))
+    }
+    clay(0,-45,6,5,'#ffeb89',gold,'#af5221');end()
   }
-  clay(0,-45,6,5,'#ffeb89',gold,'#af5221');end();end()
+  end()
 }
 
-function official(standing=false){
+function official(standing=false,t=-1,lift=0){
   clay(0,-10,20,20,milk,'#fbf5df','#bf9270');
   line('#165e7c',3,-9,-26,0,-18,9,-26);
   for(let j of [-1,1]){
@@ -461,7 +504,11 @@ function official(standing=false){
     bar(8*j,-6,11*j,leg,13,'#5684aa','#2b5985',dark);
     clay(11*j+(standing?j:2),leg+1,9,6,white,milk,'#9bafad');
     if(standing)bar(16*j,-16,19*j,-3,9,white,milk,'#bf9270');
-    clay(16*j,-7,6,6,...skins[0])
+    if(j===1&&t>=0){
+      let reach=ease(t/.16),hold=ease((t-.14)/.34);
+      grip(pickups.first.m,skins[0],j,16,-15,16+15*reach,-7+10*reach-15*hold-10*lift,
+        1.34-.66*hold-.17*lift,.31*ease((t-.11)/.24))
+    }else clay(16*j,-7,6,6,...skins[0])
   }
   line('#153866',1.6,-7,-19,0,-9,9,-23);
   box(-3,-12,8,5,'#485e71',2);dot(3,-10,1.2,milk);
@@ -1735,6 +1782,60 @@ function climbingVine(p,g){
   end()
 }
 
+function plantShape(p){
+  let k=min(1.24,1.2*sy/sx),h=k*sx/sy,j=p.x<X?1:-1;
+  let rise=ease((time-p.since)/.72),q=cl((time-p.shake)/.68);
+  let rock=sin(q*T*3)*(1-q),r=39*rise*(1+.14*sin(rise*P));
+  return {k,h,j,rise,rock,r,x:15+14*rock,y:-6-r-5*abs(rock)}
+}
+
+function drawGarden(){
+  for(let p of garden){
+    if(time<p.land){
+      let dt=time-p.born,t=dt/(p.land-p.born),x=mix(p.fromX,p.x,t),y=mix(p.fromY,p.y,t);
+      shade(x,y,37*fit,9*unit,.42);
+      paintItem({x,y,z:p.z+p.v*dt-540*dt*dt,m:'seed',born:p.born,scale:1.62,a:dt*9});
+      continue
+    }
+    let {k,h,j,rise,rock,r,x,y}=plantShape(p);
+    let sprout=p.growth>1?1:p.growth===1?rise:0,vine=p.growth===3?1:p.growth===2?rise:0;
+    if(vine&&p.i<2)climbingVine(p,vine);
+    at(p.x,p.y,0,j*k,h);
+    shade(0,3,49,13,.59);
+    if(p.wet){
+      oval(0,0,31,9,'#ff9384',cream,1.8);
+      oval(-17,-2,6,2,milk)
+    }
+    at(0,-8,.56,1.65-.8*sprout);
+    put(icon('seed').img,-19.5,-19.5,39,39);end();
+    if(sprout){
+      at(0,-5,0,sprout);
+      stem([0,0,'q',-10,-26,1,-42],7);
+      leaf(0,-39,-2.59+.04*sin(time*2+p.i),.91);leaf(0,-39,-.71,1);
+      end()
+    }
+    if(vine){
+      let reach=p.i<2? .59:1;
+      at(0,0,0,reach,1);
+      stem([0,-2,'b',26,29,45,-33,77,-7,'b',125,21,137,-51,98,-38,
+        'b',79,-31,100,-14,108,-26],8,vine);
+      leaf(52,-12,-.97,.81*cl(3*vine-1));leaf(100,-1,.45,.66*cl(3*vine-1));
+      blossom(107,-28,.85*vine);end();
+      if(p.growth===2)blossom(14,-48,vine);
+      else if(r>0){
+        shade(x,0,r*1.54,r*.39,.69);
+        leaf(x-10,y-r*.78,-2.77,.64*rise);
+        if(p.cracked)orb(x,y,r,'melon',.28+.55*rock,1);
+        else{
+          let {img,size}=icon('melon'),d=size*r/49;
+          put(img,x-d/2,y-d/2,d,d)
+        }
+      }
+    }
+    end()
+  }
+}
+
 // 静止中の物体と、上限を超えて背景に焼き込んだ物体を分ける。
 const restLayer=layer(W,H,1,()=>{}),baked=layer(W,H,1,()=>{}),beds=new Uint8Array(70*53),icons={};
 let bakedN=0,restSet=[],gearSet=[],lightKey=-1;
@@ -1798,14 +1899,14 @@ function add(q){
 // 種は同じ飛沫から出た数粒を一緒に。端の白線に残った物は従来通りバウンドに影響する。
 let spill=0,pieceNo=0;
 const patches=[[202,813],[1158,796],[243,701],[1185,892],[107,888],[1090,636],[320,482],[1023,389]];
-function throwItem(m,x,y,z,j,n){
+function throwItem(m,x,y,z,j,n,spot=null){
   let seed=m==='seed',cat=seed?1:2,burst=n>=6;
   let index=burst?(j%4+spill%4):((floor(spill/2)*2+floor(j/3))%8);
   if(!burst&&spill%2)index=(index+1)%8;
-  let [px,py]=patches[index],s=px<X?-1:1;
+  let [px,py]=spot||patches[index],s=px<X?-1:1;
   let dy=seed?rand(-28,28):rand(-45,45);
   let ty=cl(py+dy,304,H-48),edge=point(s,cl((ty-F)/D));
-  let tx=seed&&j===0&&spill%3===2?edge-s*28:px+rand(-47,47);
+  let tx=!spot&&seed&&j===0&&spill%3===2?edge-s*28:px+rand(-47,47);
   let v=rand(179,403),t=(v+sqrt(v*v+2160*z))/1080;
   // 最初に弾んだ後の短い転がりも含めて着地点を合わせる。
   let scale=(.72+.38*cl((ty-310)/555))*(seed?1.02:1.06);
@@ -1833,6 +1934,8 @@ const slots={
   blower:[[205,691,.12,.85],[83,701,-.17,.89],[143,661,.1,.77],[1288,710,.05,.81]]
 };
 let counts={},retired=[];
+// 変身道具だけを着地順に記録。棚が一巡しても、撮影で貸し出しても伝染は戻らない。
+const pickups={count:0,first:null,all:null};
 function drop(m,x,y){
   let group=slots[m]?m:'gear',n=counts[group]||0,list=slots[group];
   counts[group]=n+1;
@@ -1848,6 +1951,12 @@ function settleGear(){
   for(let q of retired){
     if(q.land||time<q.start+q.dur)continue;
     q.land=true;landed=true;
+    if(q.gear&&tools.includes(q.m)&&!pickups.all){
+      // 導入順では2本目がフライパン、6本目がうちわ。着地の跳ねが収まってから拾う。
+      let n=++pickups.count;
+      if(n===2)pickups.first={m:q.m,t:time+.24};
+      if(n===6)pickups.all={m:q.m,t:time+.24}
+    }
     if(q.m==='pan')clang(.105);
     else if(q.m==='tennis')sound(355,151,.1,.16);
     else noise(450,140,.17,.21)
@@ -2029,6 +2138,35 @@ function piles(){
   drawGear(falling);drawGroup(active)
 }
 
+// 飛球と重なったときは打ち返しを優先。実の揺れと当たり判定を同じ座標で追う。
+function fruitAt(x,y){
+  if(!ball.gone&&hypot((x-ball.x)/fit,(y-ballY())/unit)<ball.r+19)return null;
+  for(let p of garden){
+    if(p.growth!==3)continue;
+    let a=plantShape(p),dx=x-p.x-a.j*a.x*a.k,dy=y-p.y-a.y*a.h;
+    if(a.r>18&&hypot(dx,dy*sy/sx)<max(56*a.k,22*W/innerWidth))return p
+  }
+  return null
+}
+function tapFruit(p){
+  let a=plantShape(p),x=p.x+a.j*a.x*a.k,y=p.y+a.y*a.h;
+  if(!p.cracked){
+    p.cracked=true;p.shake=time;
+    flash('spark',x,y,5,26);sound(286,141,.14,.21);pop(2);
+    return
+  }
+  p.cracked=false;p.growth=2;p.since=time-1;p.shake=-10;
+  juiceAt(p.x,p.y,51);flash('burst',x,y,8,38);
+  noise(1240,230,.18,.41);sound(377,102,.17,.26,'triangle');pop(5);
+  for(let i=0;i<9;i++){
+    let t=T*i/9;
+    drops.push({x,y,tx:cl(x+96*cos(t),12,W-12),ty:cl(p.y+47*sin(t),300,H-11),
+      h:44+i*4,r:6+i%3,life:.38+i*.027,t:0,mark:i%3===0});
+    throwItem(i<2?'slice':'seed',x,p.y,p.y-y,i,9,[p.x,p.y])
+  }
+  sow(x,y,p.y,true)
+}
+
 // 打てる高さになるまでタップやフリックを保持する。
 function input(e){
   let x=e.clientX*W/innerWidth,y=e.clientY*view.height/(innerHeight*sy)-inset;
@@ -2039,7 +2177,7 @@ function input(e){
     if(cut)return;
     if(view.setPointerCapture&&window.PointerEvent)try{view.setPointerCapture(e.pointerId)}catch{}
     finger={id:e.pointerId,x,y,t:e.timeStamp,near:hypot((hero.x-x)/fit,(foot(hero)-119*unit-y)/unit)<184,
-      hold:stage==='wait',start:hero.x};
+      hold:stage==='wait',start:hero.x,plant:fruitAt(x,y)};
     if(stage==='wait')serve();
     return
   }
@@ -2047,7 +2185,10 @@ function input(e){
   if(!f||e.pointerId!==f.id)return;
   if(e.type==='pointercancel'){finger=aim=null;manual=0;return}
   let dx=x-f.x,dy=y-f.y,dist=hypot(dx,dy),speed=dist/max(32,e.timeStamp-f.t);
-  if(!f.hold&&stage==='fly'){
+  if(f.plant&&hypot(dx,dy*sy/sx)>max(20,10*W/innerWidth))f.plant=null;
+  if(f.plant){
+    if(e.type==='pointerup')tapFruit(f.plant)
+  }else if(!f.hold&&stage==='fly'){
     let drag=f.near&&abs(dx)>28&&abs(dx)>abs(dy)*1.58;
     if(drag){
       manualX=f.start+dx;manual=.34
@@ -2237,7 +2378,7 @@ function render(){
   viewport();at();zoom();floorScene();
   let p=cut?cut.p:0,focus=p&&cut.group,item=p&&cut.next;
   piles();umpire();
-  props();
+  props();drawGarden();
   if(photo){portrait();end();return}
   let front=ball.d>=R,near=playerPose(hero),far=playerPose(rival);
   ballShadow();if(!front)wake();
